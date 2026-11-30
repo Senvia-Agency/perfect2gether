@@ -1,1 +1,0 @@
-ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS sales_settings jsonb DEFAULT '{}'::jsonb;
