@@ -16,12 +16,12 @@ function loadMjHook(creditsModule,remote){
  return {};
  }}));
 }
-test('MJ and CRC extractions are unblocked by default',()=>{
- assert.equal(credits.API_EXTRACTIONS_BLOCKED,false);
+test('MJ and CRC extractions are blocked by default',()=>{
+ assert.equal(credits.API_EXTRACTIONS_BLOCKED,true);
 });
 test('MJ extraction reaches the remote API when unblocked',async()=>{
  let calls=0;const remote=()=>{calls++;throw new Error('remote reached');};
- await assert.rejects(loadMjHook(credits,remote).useGenerateMjProspects().mutationFn(),{message:'remote reached'});assert.ok(calls>0);
+ await assert.rejects(loadMjHook({...credits,API_EXTRACTIONS_BLOCKED:false},remote).useGenerateMjProspects().mutationFn(),{message:'remote reached'});assert.ok(calls>0);
 });
 test('MJ extraction rejects for API credits before any remote call when blocked',async()=>{
  let calls=0;const remote=()=>{calls++;throw new Error('Unexpected remote API call');};
