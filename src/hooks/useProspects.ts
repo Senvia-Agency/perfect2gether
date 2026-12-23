@@ -5,6 +5,7 @@ import { invokeFunction } from "@/lib/invokeFunction";
 import { useAuth } from "@/contexts/AuthContext";
 import { useModules } from "@/hooks/useModules";
 import { useTeamFilter } from "@/hooks/useTeamFilter";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import {
   buildProspectPayload,
   createEmptyImportResult,
@@ -19,29 +20,36 @@ import type { DistributeProspectsPayload, Prospect, ProspectImportResult, Prospe
 export function useProspects() {
   const { organization } = useAuth();
   const { modules } = useModules();
-  const { effectiveUserIds } = useTeamFilter();
+  const { dataScope, isTeamLeader, teamMemberIds, currentUserId } = useTeamFilter();
+  // Só o alcance do utilizador. O colaborador escolhido noutros ecrãs não conta aqui:
+  // esta página tem o seu próprio filtro, e a lista aparecia vazia sem explicação.
+  const visibleUserIds = dataScope === "all"
+    ? null
+    : [currentUserId, ...(dataScope === "team" && isTeamLeader ? teamMemberIds : [])].filter((id): id is string => !!id);
 
   return useQuery({
-    queryKey: ["prospects", organization?.id, effectiveUserIds],
+    queryKey: ["prospects", organization?.id, visibleUserIds],
     queryFn: async () => {
       if (!organization?.id) return [] as Prospect[];
 
       const client = supabase as any;
-      let query = client
-        .from("prospects")
-        .select("*")
-        .eq("organization_id", organization.id)
-        .order("imported_at", { ascending: false })
-        .limit(5000);
+      try {
+        return await fetchAllRows<Prospect>((from, to) => {
+          let query = client
+            .from("prospects")
+            .select("*")
+            .eq("organization_id", organization.id)
+            .order("imported_at", { ascending: false })
+            .order("id")
+            .range(from, to);
 
-      // Comercial vê só os seus; líder de equipa, os da equipa; admin, todos.
-      if (effectiveUserIds) {
-        query = query.in("assigned_to", effectiveUserIds);
+          // Comercial vê só os seus; líder de equipa, os da equipa; admin, todos.
+          if (visibleUserIds) query = query.in("assigned_to", visibleUserIds);
+          return query;
+        });
+      } catch (error) {
+        throw new Error(mapProspectsError(error));
       }
-
-      const { data, error } = await query;
-      if (error) throw new Error(mapProspectsError(error));
-      return (data || []) as Prospect[];
     },
     enabled: !!organization?.id && modules.prospects,
   });
@@ -83,19 +91,21 @@ export function useImportProspects() {
 
       const client = supabase as any;
       const result = createEmptyImportResult();
-      const { data: existingRows, error: existingError } = await client
-        .from("prospects")
-        .select("id, nif, cpe, email")
-        .eq("organization_id", organization.id);
-
-      if (existingError) {
+      const existingRows = await fetchAllRows<{ id: string; nif?: string | null; cpe?: string | null; email?: string | null }>((from, to) =>
+        client
+          .from("prospects")
+          .select("id, nif, cpe, email")
+          .eq("organization_id", organization.id)
+          .order("id")
+          .range(from, to)
+      ).catch((existingError) => {
         throw new Error(`Erro ao validar duplicados: ${mapProspectsError(existingError)}`);
-      }
+      });
 
       const existingPairMap = new Map<string, string>();
       const existingEmailMap = new Map<string, string>();
 
-      for (const item of (existingRows || []) as Array<{ id: string; nif?: string | null; cpe?: string | null; email?: string | null }>) {
+      for (const item of existingRows) {
         const nif = normalizeIdentifierValue(item.nif);
         const cpe = normalizeIdentifierValue(item.cpe);
         const email = normalizeEmail(item.email);

@@ -32,6 +32,7 @@ import { Download, Loader2, Search, Upload, Users, Sparkles, Facebook, Instagram
 import { format } from "date-fns";
 import { toast } from "sonner";
 
+const PROSPECTS_PER_PAGE = 100;
 const MJ_INITIAL_PROGRESS: ProspectJobProgression = { percent: 2, label: "A iniciar o extrator…" };
 
 const formatAssignedLabel = (name?: string | null) => name || "Não atribuído";
@@ -124,6 +125,14 @@ export default function Prospects() {
 
   const { sort, toggle: toggleSort, sorted: filteredProspects } = useProspectSort(matchingProspects, salespersonMap, user?.id, organization?.id);
 
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(filteredProspects.length / PROSPECTS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageProspects = useMemo(
+    () => filteredProspects.slice(currentPage * PROSPECTS_PER_PAGE, (currentPage + 1) * PROSPECTS_PER_PAGE),
+    [filteredProspects, currentPage]
+  );
+
   const eligibleFilteredProspects = useMemo(
     () => filteredProspects.filter(isProspectEligibleForDistribution),
     [filteredProspects]
@@ -141,6 +150,10 @@ export default function Prospects() {
   useEffect(() => {
     setSelectedIds([]);
   }, [searchQuery, salespersonFilter, importedDates, openingDates, companyFilters.district, companyFilters.municipality, companyFilters.cae]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [searchQuery, salespersonFilter, importedDates, openingDates, companyFilters.district, companyFilters.municipality, companyFilters.cae, sort]);
 
   const totals = useMemo(() => {
     const assigned = prospects.filter((prospect) => !!prospect.assigned_to).length;
@@ -356,7 +369,7 @@ export default function Prospects() {
                 </div>
               ) : null}
 
-              {filteredProspects.map((prospect) => {
+              {pageProspects.map((prospect) => {
                 const isEligible = isProspectEligibleForDistribution(prospect);
                 const isSelected = selectedIds.includes(prospect.id);
                 const mobileMjData = readMjCompanyData(prospect.metadata);
@@ -442,7 +455,7 @@ export default function Prospects() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredProspects.map((prospect) => {
+                  {pageProspects.map((prospect) => {
                     const isEligible = isProspectEligibleForDistribution(prospect);
                     const isSelected = selectedIds.includes(prospect.id);
                     const mjData = readMjCompanyData(prospect.metadata);
@@ -501,6 +514,20 @@ export default function Prospects() {
                 </TableBody>
               </Table>
             </div>
+
+            {pageCount > 1 ? (
+              <nav className="flex items-center justify-between gap-3" aria-label="Páginas de prospects">
+                <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
+                  Anterior
+                </Button>
+                <span className="text-center text-sm text-muted-foreground" aria-live="polite">
+                  Página {currentPage + 1} de {pageCount}
+                </span>
+                <Button variant="outline" size="sm" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>
+                  Seguinte
+                </Button>
+              </nav>
+            ) : null}
 
             {!isLoading && filteredProspects.length === 0 ? (
               <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
