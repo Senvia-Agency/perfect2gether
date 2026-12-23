@@ -177,9 +177,14 @@ async function pageFunction(context) {
     });
 
     // 4. DISTRITOS
-    await page.goto(SITE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const resposta = await page.goto(SITE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const titulo = await page.title();
+    if (!resposta?.ok() || /access denied/i.test(titulo)) {
+        throw new Error(`O site do Ministério da Justiça recusou o acesso automático (HTTP ${resposta?.status() ?? 'sem resposta'}).`);
+    }
     const todos = await page.evaluate(id => Array.from(document.querySelectorAll(`#${id} option`))
         .filter(o => o.value && o.value !== 'null').map(o => ({ valor: o.value, nome: o.textContent.trim() })), `${PREFIXO}comboDadosPubDistrito`);
+    if (!todos.length) throw new Error('A página do Ministério da Justiça abriu sem a lista de distritos.');
     const pedidos = Array.isArray(customData.distritos) && customData.distritos.length
         ? todos.filter(d => customData.distritos.some(n => n.toLowerCase() === d.nome.toLowerCase()))
         : todos;

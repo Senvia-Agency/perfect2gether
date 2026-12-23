@@ -17,6 +17,8 @@ import { useGenerateMjProspects, useProspects, useProspectSalespeople, type Pros
 import { ProspectJobProgress } from "@/components/prospects/ProspectJobProgress";
 import { MjCompanyPopover } from "@/components/prospects/MjCompanyPopover";
 import { mjLocation, readMjCompanyData } from "@/lib/prospects/mj-metadata";
+import { MJ_SOURCE_BLOCKED } from "@/lib/prospects/mj-source";
+import { MjSourceBlockedButton } from "@/components/prospects/MjSourceBlockedButton";
 import { useModules } from "@/hooks/useModules";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useTeamScopedMembers } from "@/hooks/useTeamFilter";
@@ -123,6 +125,30 @@ export default function Prospects() {
     });
   }, [importedDates, openingDates, companyFilteredProspects, salespersonFilter, searchQuery]);
 
+  const activeFilters = [
+    searchQuery.trim() && "pesquisa",
+    salespersonFilter !== "all" && "comercial",
+    isP2G && companyFilters.district.length > 0 && "distrito",
+    isP2G && companyFilters.municipality.length > 0 && "concelho",
+    isP2G && companyFilters.cae && "CAE",
+    (importedDates.from || importedDates.to) && "data de importação",
+    (openingDates.from || openingDates.to) && "data de abertura",
+  ].filter(Boolean).join(", ");
+  const clearAllFilters = () => {
+    setSearchQuery("");
+    setSalespersonFilter("all");
+    setImportedDates({ from: "", to: "" });
+    setOpeningDates({ from: "", to: "" });
+    companyFilters.clear();
+  };
+  const lastMjPublication = useMemo(
+    () => prospects.reduce<string | null>((last, prospect) => {
+      const date = readMjCompanyData(prospect.metadata)?.publicationDate ?? null;
+      return date && (!last || date > last) ? date : last;
+    }, null),
+    [prospects]
+  );
+
   const { sort, toggle: toggleSort, sorted: filteredProspects } = useProspectSort(matchingProspects, salespersonMap, user?.id, organization?.id);
 
   const [page, setPage] = useState(0);
@@ -186,12 +212,27 @@ export default function Prospects() {
     });
   };
 
+  const warnNothingToExport = () => {
+    if (filteredProspects.length > 0) return false;
+    if (activeFilters) {
+      toast.warning("Nada para exportar com estes filtros", {
+        description: `Filtros ativos: ${activeFilters}.`,
+        action: { label: "Limpar filtros", onClick: clearAllFilters },
+      });
+    } else {
+      toast.warning("Ainda não existem prospects para exportar");
+    }
+    return true;
+  };
+
   const handleExportCsv = () => {
+    if (warnNothingToExport()) return;
     exportToCsv(mapProspectsForExport(filteredProspects, salespersonMap), `prospects_${format(new Date(), "yyyy-MM-dd")}`);
     toast.success(`${filteredProspects.length} prospects exportados para CSV`);
   };
 
   const handleExportExcel = () => {
+    if (warnNothingToExport()) return;
     exportToExcel(mapProspectsForExport(filteredProspects, salespersonMap), `prospects_${format(new Date(), "yyyy-MM-dd")}`);
     toast.success(`${filteredProspects.length} prospects exportados para Excel`);
   };
@@ -252,7 +293,9 @@ export default function Prospects() {
                   <Upload className="mr-2 h-4 w-4" />
                   Importar
                 </Button>
-                {API_EXTRACTIONS_BLOCKED ? (
+                {MJ_SOURCE_BLOCKED ? (
+                  <MjSourceBlockedButton lastPublication={lastMjPublication} onImport={() => setIsImportOpen(true)} />
+                ) : API_EXTRACTIONS_BLOCKED ? (
                   <ApiCreditsButton>
                     <Sparkles className="mr-2 h-4 w-4" />Publicações MJ
                   </ApiCreditsButton>
@@ -282,11 +325,11 @@ export default function Prospects() {
           )}
           {canExportProspects && (
             <>
-              <Button variant="outline" onClick={handleExportCsv} disabled={filteredProspects.length === 0}>
+              <Button variant="outline" onClick={handleExportCsv} disabled={isLoading}>
                 <Download className="mr-2 h-4 w-4" />
                 CSV
               </Button>
-              <Button variant="outline" onClick={handleExportExcel} disabled={filteredProspects.length === 0}>
+              <Button variant="outline" onClick={handleExportExcel} disabled={isLoading}>
                 <Download className="mr-2 h-4 w-4" />
                 Excel
               </Button>
@@ -530,8 +573,15 @@ export default function Prospects() {
             ) : null}
 
             {!isLoading && filteredProspects.length === 0 ? (
-              <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                Ainda não existem prospects com estes filtros.
+              <div className="space-y-3 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                {activeFilters ? (
+                  <>
+                    <p>Nenhum prospect corresponde aos filtros ativos: {activeFilters}.</p>
+                    <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>Limpar filtros</Button>
+                  </>
+                ) : (
+                  <p>Ainda não existem prospects.</p>
+                )}
               </div>
             ) : null}
           </CardContent>
