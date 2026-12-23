@@ -1,59 +1,28 @@
-import { Search, Database } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { usePortalTotalLinkFilters } from "./PortalTotalLinkContext";
+import { Badge } from "@/components/ui/badge";
+import { contratoNumber, contratoPendingLabels, type PhcContrato } from "@/lib/total-link/phc";
+import { PhcContratosList } from "./PhcContratosList";
+import { PhcStatusBadge, phcDate, type PhcColumn } from "./PhcResults";
+
+const columns: PhcColumn<PhcContrato>[] = [
+  { header: "Vendedor", cell: (row) => row.vendnm || "—" },
+  { header: "Contrato", cell: contratoNumber },
+  {
+    header: "Pendente",
+    cell: (row) => (
+      <div className="flex flex-wrap gap-1">
+        {contratoPendingLabels(row).map((label) => (
+          <Badge key={label} variant="secondary" className="whitespace-nowrap">
+            {label}
+          </Badge>
+        ))}
+      </div>
+    ),
+  },
+  { header: "Estado BO", cell: (row) => <PhcStatusBadge status={row.statusb} /> },
+  { header: "Data", cell: (row) => phcDate(row.datac) },
+  { header: "Última atualização", cell: (row) => phcDate(row.usrdata) },
+];
 
 export function PortalTotalLinkPendentesResults() {
-  const { activeFilterCount } = usePortalTotalLinkFilters();
-
-  if (activeFilterCount === 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center gap-3 py-16">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted/30">
-            <Search className="h-5 w-5 text-muted-foreground" />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Utilize os filtros acima para pesquisar pendentes
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Vendedor</TableHead>
-                <TableHead>Estado BO</TableHead>
-                <TableHead>Última atualização</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell colSpan={4}>
-                  <div className="flex flex-col items-center justify-center gap-3 py-12">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-border bg-muted/30">
-                      <Database className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-foreground">Sem resultados</p>
-                      <p className="text-xs text-muted-foreground">
-                        A pesquisa será ligada ao PHC CS numa fase posterior.
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <PhcContratosList scope="pendentes" columns={columns} />;
 }

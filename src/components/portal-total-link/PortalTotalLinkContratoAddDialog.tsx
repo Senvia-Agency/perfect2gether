@@ -16,16 +16,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
-
-interface ClientData {
-  nif: string;
-  nome: string;
-  email: string;
-  telefone: string;
-  codigoCrc: string;
-  validadeCrc: string;
-}
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { fetchPhcClienteByNif, type PhcClienteResumo } from "@/hooks/useTotalLinkPhc";
+import { formatCurrency } from "@/lib/format";
 
 interface ContratoFormData {
   tipoContrato: string;
@@ -81,32 +74,6 @@ const ID_CHECKBOX_FIELDS: { key: keyof Omit<IdData, 'files' | 'saved'>; label: s
   { key: "descontosAquisicao", label: "Descontos Aquisição" },
 ];
 
-// Mock: simula pesquisa no PHC CS
-const MOCK_PHC_CLIENTS: Record<string, ClientData & { dataContrato: string; prazoMeses: number; totalReceita: string }> = {
-  "123456789": {
-    nif: "123456789",
-    nome: "João Manuel Silva",
-    email: "joao.silva@email.pt",
-    telefone: "912345678",
-    codigoCrc: "CRC-2024-001234",
-    validadeCrc: "2026-12-31",
-    dataContrato: "2025-03-15",
-    prazoMeses: 24,
-    totalReceita: "1.250,00",
-  },
-  "987654321": {
-    nif: "987654321",
-    nome: "Maria Santos Ferreira",
-    email: "maria.ferreira@empresa.pt",
-    telefone: "965432100",
-    codigoCrc: "CRC-2024-005678",
-    validadeCrc: "2025-09-30",
-    dataContrato: "2024-11-20",
-    prazoMeses: 12,
-    totalReceita: "890,00",
-  },
-};
-
 interface PortalTotalLinkContratoAddDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -144,8 +111,9 @@ export function PortalTotalLinkContratoAddDialog({
 }: PortalTotalLinkContratoAddDialogProps) {
   const [nif, setNif] = useState("");
   const [isSearching, setIsSearching] = useState(false);
-  const [clientData, setClientData] = useState<(typeof MOCK_PHC_CLIENTS)[string] | null>(null);
+  const [clientData, setClientData] = useState<PhcClienteResumo | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [atualizarDados, setAtualizarDados] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [quantidadeIds, setQuantidadeIds] = useState("");
@@ -204,7 +172,6 @@ export function PortalTotalLinkContratoAddDialog({
 
   const saveId = (index: number) => {
     setIds(prev => prev.map((id, i) => i === index ? { ...id, saved: true } : id));
-    toast.success(`ID ${index + 1} gravado com sucesso!`);
   };
 
   const handleSearch = async () => {
@@ -212,22 +179,17 @@ export function PortalTotalLinkContratoAddDialog({
     setIsSearching(true);
     setNotFound(false);
     setClientData(null);
+    setSearchFailed(false);
 
-    // Mock: simula latência de chamada ao PHC CS
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    const normalizedNif = nif.replace(/[\s.-]/g, "");
-    const found = MOCK_PHC_CLIENTS[normalizedNif] || null;
-
-    if (found) {
+    try {
+      const found = await fetchPhcClienteByNif(nif.replace(/[\s.-]/g, ""));
       setClientData(found);
-      setNotFound(false);
-    } else {
-      setClientData(null);
-      setNotFound(true);
+      setNotFound(!found);
+    } catch {
+      setSearchFailed(true);
+    } finally {
+      setIsSearching(false);
     }
-
-    setIsSearching(false);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -241,33 +203,13 @@ export function PortalTotalLinkContratoAddDialog({
     setFiles(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = () => {
-    // Validação dos campos obrigatórios
-    const required: (keyof ContratoFormData)[] = [
-      "tipoContrato", "receitaInicial", "periodoPonderadoInicial",
-      "receitaFinal", "periodoPonderadoFinal", "faturaEletronica",
-      "marketingFlag", "portabilidade", "envioEquipamento", "contratoOa",
-      "npc", "familiasInicial", "familiasFinal", "debitoDireto",
-      "marcacoes", "permanenciaFinal30", "central", "wifi",
-    ];
-
-    const missing = required.filter(k => !form[k]);
-    if (missing.length > 0 || !clientData) {
-      toast.error("Preencha todos os campos obrigatórios.");
-      return;
-    }
-
-    // TODO: enviar dados para o backend quando integração PHC CS estiver pronta
-    toast.success("Contrato criado com sucesso!");
-    handleOpenChange(false);
-  };
-
   const handleOpenChange = (value: boolean) => {
     if (!value) {
       setNif("");
       setIsSearching(false);
       setClientData(null);
       setNotFound(false);
+      setSearchFailed(false);
       setAtualizarDados(false);
       setFiles([]);
       setQuantidadeIds("");
@@ -317,8 +259,10 @@ export function PortalTotalLinkContratoAddDialog({
               onChange={(e) => {
                 setNif(e.target.value);
                 setNotFound(false);
+                setSearchFailed(false);
                 setClientData(null);
               }}
+              disabled={isSearching}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             />
             <Button
@@ -334,6 +278,12 @@ export function PortalTotalLinkContratoAddDialog({
               Pesquisar
             </Button>
           </div>
+
+          {searchFailed && (
+            <p className="text-sm text-destructive" role="alert">
+              Não foi possível pesquisar o cliente. Tente novamente.
+            </p>
+          )}
 
           {/* NIF não encontrado */}
           {notFound && (
@@ -355,6 +305,13 @@ export function PortalTotalLinkContratoAddDialog({
           {/* Dados do Cliente (PHC CS) */}
           {clientData && (
             <>
+              <Alert>
+                <AlertDescription>
+                  A consulta do cliente já usa os dados do PHC CS. A gravação de contratos pelo portal ainda não está
+                  ativa: registe o contrato no PHC CS.
+                </AlertDescription>
+              </Alert>
+
               <Card>
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
@@ -422,7 +379,7 @@ export function PortalTotalLinkContratoAddDialog({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {/* Data do Contrato (PHC) */}
                     <div className="space-y-1.5">
-                      <Label className="text-muted-foreground text-xs">Data do Contrato</Label>
+                      <Label className="text-muted-foreground text-xs">Data do último contrato</Label>
                       <Input type="date" value={clientData.dataContrato} disabled className="bg-muted/50" />
                     </div>
 
@@ -491,14 +448,14 @@ export function PortalTotalLinkContratoAddDialog({
 
                     {/* Total de Receita (calculado/PHC) */}
                     <div className="space-y-1.5">
-                      <Label className="text-muted-foreground text-xs">Total de Receita</Label>
-                      <Input value={clientData.totalReceita} disabled className="bg-muted/50" />
+                      <Label className="text-muted-foreground text-xs">Total de receita do último contrato</Label>
+                      <Input value={clientData.totalReceita === null ? "" : formatCurrency(clientData.totalReceita)} disabled className="bg-muted/50" />
                     </div>
 
                     {/* Prazo (meses) */}
                     <div className="space-y-1.5">
-                      <Label className="text-muted-foreground text-xs">Prazo (meses)</Label>
-                      <Input value={String(clientData.prazoMeses)} disabled className="bg-muted/50" />
+                      <Label className="text-muted-foreground text-xs">Prazo do último contrato (meses)</Label>
+                      <Input value={clientData.prazoMeses} disabled className="bg-muted/50" />
                     </div>
                   </div>
 
@@ -708,7 +665,7 @@ export function PortalTotalLinkContratoAddDialog({
                                 {id.saved && (
                                   <Badge variant="secondary" className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                                     <Check className="h-3 w-3 mr-1" />
-                                    Gravado
+                                    Confirmado
                                   </Badge>
                                 )}
                               </CardTitle>
@@ -788,7 +745,7 @@ export function PortalTotalLinkContratoAddDialog({
                               <div className="flex justify-end">
                                 <Button size="sm" onClick={() => saveId(index)}>
                                   <Check className="h-4 w-4 mr-1" />
-                                  Gravar ID
+                                  Confirmar ID
                                 </Button>
                               </div>
                             )}
@@ -805,7 +762,7 @@ export function PortalTotalLinkContratoAddDialog({
                 <Button variant="outline" onClick={() => handleOpenChange(false)}>
                   Cancelar
                 </Button>
-                <Button onClick={handleSubmit}>
+                <Button disabled>
                   Criar Contrato
                 </Button>
               </div>

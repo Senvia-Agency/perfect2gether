@@ -2,6 +2,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ReferenceLine,
   Cell,
   XAxis,
   YAxis,
@@ -18,7 +19,7 @@ import {
 type SingleBarDatum = { name: string; value: number };
 type GroupedBarDatum = {
   name: string;
-  objetivo: number;
+  objetivo?: number;
   ativos: number;
   pendentes: number;
 };
@@ -71,7 +72,7 @@ function getRoundedChartMax(data: ChartDatum[], mode: "single" | "grouped") {
     ...data.map((item) =>
       mode === "grouped"
         ? Math.max(
-            (item as GroupedBarDatum).objetivo,
+            (item as GroupedBarDatum).objetivo ?? 0,
             (item as GroupedBarDatum).ativos,
             (item as GroupedBarDatum).pendentes,
           )
@@ -99,6 +100,20 @@ function getRoundedChartMax(data: ChartDatum[], mode: "single" | "grouped") {
   }
 
   return Math.ceil(withHeadroom / bestStep) * bestStep;
+}
+
+function getChartMin(data: ChartDatum[], mode: "single" | "grouped") {
+  const lowest = Math.min(
+    0,
+    ...data.map((item) =>
+      mode === "grouped"
+        ? Math.min((item as GroupedBarDatum).ativos, (item as GroupedBarDatum).pendentes)
+        : (item as SingleBarDatum).value,
+    ),
+  );
+  if (lowest === 0) return 0;
+  const step = 10 ** Math.floor(Math.log10(-lowest));
+  return Math.floor((lowest * 1.1) / step) * step;
 }
 
 function formatGroupedLabel(label: string) {
@@ -137,13 +152,16 @@ export function MiniBarChart({
   const isGrouped = mode === "grouped";
   const isPortalVariant = variant === "portal";
   const yAxisMax = getRoundedChartMax(data as ChartDatum[], mode);
+  // No portal há receitas negativas (perda de receita no contrato), que têm de aparecer abaixo do zero.
+  const yAxisMin = isPortalVariant ? getChartMin(data as ChartDatum[], mode) : 0;
+  const hasObjetivo = isGrouped && (data as GroupedBarDatum[]).some((item) => item.objetivo !== undefined);
   const shouldShowYAxis = showYAxis || isPortalVariant;
   const shouldShowGrid = showGrid || isPortalVariant || isGrouped;
   const shouldShowLegend = showLegend && isGrouped;
   const bottomMargin = isGrouped ? (isPortalVariant ? 94 : 72) : showLabels ? 28 : 8;
   const chartConfig: ChartConfig = isGrouped
     ? {
-        objetivo: { label: "Objetivo", color: metricColors.objetivo },
+        ...(hasObjetivo ? { objetivo: { label: "Objetivo", color: metricColors.objetivo } } : {}),
         ativos: { label: "Ativos", color: metricColors.ativos },
         pendentes: { label: "Pendentes", color: metricColors.pendentes },
       }
@@ -162,6 +180,7 @@ export function MiniBarChart({
         {shouldShowGrid && (
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray={isPortalVariant ? "2 6" : "3 3"} />
         )}
+        {yAxisMin < 0 && <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" />}
 
         <ChartTooltip
           cursor={{ fill: "hsl(var(--muted))", fillOpacity: 0.18 }}
@@ -191,7 +210,7 @@ export function MiniBarChart({
             axisLine={false}
             tickLine={false}
             width={isPortalVariant ? 48 : 42}
-            domain={[0, yAxisMax]}
+            domain={[yAxisMin, yAxisMax]}
             tickCount={5}
             tickFormatter={(value: number) => formatAsCurrency ? currencyFormatter.format(value) : numberFormatter.format(value)}
             tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
@@ -217,7 +236,9 @@ export function MiniBarChart({
 
         {isGrouped ? (
           <>
-            <Bar dataKey="objetivo" name="Objetivo" fill={metricColors.objetivo} radius={[999, 999, 0, 0]} maxBarSize={12} />
+            {hasObjetivo && (
+              <Bar dataKey="objetivo" name="Objetivo" fill={metricColors.objetivo} radius={[999, 999, 0, 0]} maxBarSize={12} />
+            )}
             <Bar dataKey="ativos" name="Ativos" fill={metricColors.ativos} radius={[999, 999, 0, 0]} maxBarSize={12} />
             <Bar dataKey="pendentes" name="Pendentes" fill={metricColors.pendentes} radius={[999, 999, 0, 0]} maxBarSize={12} />
           </>

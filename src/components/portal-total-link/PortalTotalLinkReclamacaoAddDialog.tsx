@@ -10,6 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { fetchPhcClienteByNif, type PhcClienteResumo } from "@/hooks/useTotalLinkPhc";
 
 interface PortalTotalLinkReclamacaoAddDialogProps {
   open: boolean;
@@ -23,17 +24,22 @@ export function PortalTotalLinkReclamacaoAddDialog({
   const [nif, setNif] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [client, setClient] = useState<PhcClienteResumo | null>(null);
 
   const handleSearch = async () => {
     if (!nif.trim()) return;
     setIsSearching(true);
     setHasSearched(false);
-
-    // Placeholder: futura integração com PHC CS via edge function
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    setIsSearching(false);
-    setHasSearched(true);
+    setSearchFailed(false);
+    try {
+      setClient(await fetchPhcClienteByNif(nif.replace(/[\s.-]/g, "")));
+      setHasSearched(true);
+    } catch {
+      setSearchFailed(true);
+    } finally {
+      setIsSearching(false);
+    }
   };
 
   const handleOpenChange = (value: boolean) => {
@@ -41,6 +47,8 @@ export function PortalTotalLinkReclamacaoAddDialog({
       setNif("");
       setIsSearching(false);
       setHasSearched(false);
+      setSearchFailed(false);
+      setClient(null);
     }
     onOpenChange(value);
   };
@@ -63,7 +71,9 @@ export function PortalTotalLinkReclamacaoAddDialog({
               onChange={(e) => {
                 setNif(e.target.value);
                 setHasSearched(false);
+                setSearchFailed(false);
               }}
+              disabled={isSearching}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             />
             <Button
@@ -80,7 +90,37 @@ export function PortalTotalLinkReclamacaoAddDialog({
             </Button>
           </div>
 
-          {hasSearched && (
+          {searchFailed && (
+            <p className="text-sm text-destructive" role="alert">
+              Não foi possível pesquisar o cliente. Tente novamente.
+            </p>
+          )}
+
+          {hasSearched && client && (
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                <div>
+                  <p className="font-medium text-foreground">{client.nome || "Sem nome"}</p>
+                  <p className="text-sm text-muted-foreground">NIF {client.nif}</p>
+                </div>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Email</dt>
+                    <dd className="break-words">{client.email || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Telefone</dt>
+                    <dd>{client.telefone || "—"}</dd>
+                  </div>
+                </dl>
+                <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+                  O registo de reclamações pelo portal ainda não está ativo: registe a reclamação no PHC CS.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {hasSearched && !client && (
             <Card>
               <CardContent className="flex flex-col items-center justify-center gap-3 py-12">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-border bg-muted/30">
@@ -89,7 +129,7 @@ export function PortalTotalLinkReclamacaoAddDialog({
                 <div className="text-center">
                   <p className="text-sm font-medium text-foreground">Nenhum cliente encontrado</p>
                   <p className="text-xs text-muted-foreground">
-                    A pesquisa será ligada ao PHC CS numa fase posterior.
+                    Verifique o NIF e tente novamente.
                   </p>
                 </div>
               </CardContent>

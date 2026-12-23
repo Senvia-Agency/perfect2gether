@@ -29,7 +29,7 @@ export const portalTotalLinkSections: PortalTotalLinkSection[] = [
     label: "Contratos",
     path: "/portal-total-link/contratos",
     title: "Contratos",
-    description: "Área pronta para gestão e consulta de contratos do Portal Total Link.",
+    description: "Consulta dos contratos registados no PHC CS.",
     action: {
       label: "Adicionar",
       icon: Plus,
@@ -40,7 +40,7 @@ export const portalTotalLinkSections: PortalTotalLinkSection[] = [
     label: "ID´s",
     path: "/portal-total-link/ids",
     title: "ID´s",
-    description: "Secção dedicada à revisão e organização de identificadores operacionais.",
+    description: "Contratos com subsidiação extra, downgrade, desconto de aquisição ou outros identificadores.",
     action: {
       label: "Revisão",
       icon: ClipboardCheck,
@@ -51,7 +51,7 @@ export const portalTotalLinkSections: PortalTotalLinkSection[] = [
     label: "Pendentes",
     path: "/portal-total-link/pendentes",
     title: "Pendentes",
-    description: "Painel preparado para monitorizar tarefas, bloqueios e seguimentos pendentes.",
+    description: "Contratos por ativar ou marcados como pendentes no PHC CS.",
     action: {
       label: "Pesquisar",
       icon: Search,
@@ -62,7 +62,7 @@ export const portalTotalLinkSections: PortalTotalLinkSection[] = [
     label: "Reclamações",
     path: "/portal-total-link/reclamacoes",
     title: "Reclamações",
-    description: "Espaço para registo e acompanhamento de reclamações em modo isolado.",
+    description: "Reclamações de clientes registadas no PHC CS.",
     action: {
       label: "Adicionar",
       icon: Plus,
@@ -81,14 +81,7 @@ export const portalTotalLinkSections: PortalTotalLinkSection[] = [
   },
 ];
 
-export const portalTotalLinkCycleOptions = [
-  { value: "all", label: "Todos os ciclos" },
-  { value: "mensal", label: "Mensal" },
-  { value: "bimestral", label: "Bimestral" },
-  { value: "trimestral", label: "Trimestral" },
-  { value: "anual", label: "Anual" },
-];
-
+const FIRST_PHC_YEAR = 2018;
 const currentYear = new Date().getFullYear();
 
 export const portalTotalLinkHomeCycleOptions = Array.from({ length: 13 }, (_, index) => {
@@ -97,35 +90,49 @@ export const portalTotalLinkHomeCycleOptions = Array.from({ length: 13 }, (_, in
   return { value: cycle, label: `Ciclo ${cycle}` };
 });
 
-export const portalTotalLinkHomeYearOptions = Array.from({ length: 5 }, (_, index) => {
-  const year = String(currentYear - 2 + index);
-
-  return { value: year, label: year };
-});
-
-export const portalTotalLinkYearOptions = [
-  { value: "all", label: "Todos os anos" },
-  ...Array.from({ length: 7 }, (_, index) => {
+export const portalTotalLinkHomeYearOptions = Array.from(
+  { length: currentYear + 2 - FIRST_PHC_YEAR },
+  (_, index) => {
     const year = String(currentYear + 1 - index);
 
     return { value: year, label: year };
-  }),
+  },
+);
+
+export const portalTotalLinkCycleOptions = [
+  { value: "all", label: "Todos os ciclos" },
+  ...portalTotalLinkHomeCycleOptions,
 ];
 
-export const portalTotalLinkCommercialStatusOptions = [
-  { value: "all", label: "Todos os estados comerciais" },
-  { value: "novo", label: "Novo" },
-  { value: "em_analise", label: "Em análise" },
-  { value: "negociacao", label: "Negociação" },
-  { value: "concluido", label: "Concluído" },
-  { value: "cancelado", label: "Cancelado" },
+export const portalTotalLinkYearOptions = [
+  { value: "all", label: "Todos os anos" },
+  ...portalTotalLinkHomeYearOptions,
 ];
 
-export const portalTotalLinkBoStatusOptions = [
-  { value: "all", label: "Todos os estados BO" },
-  { value: "por_iniciar", label: "Por iniciar" },
-  { value: "em_processo", label: "Em processo" },
-  { value: "aguarda_cliente", label: "Aguarda cliente" },
-  { value: "resolvido", label: "Resolvido" },
-  { value: "fechado", label: "Fechado" },
+const toOptions = (allLabel: string, values: string[]) => [
+  { value: "all", label: allLabel },
+  ...values.map((value) => ({ value, label: value })),
+];
+
+// Os valores são os textos exatos usados no PHC CS.
+export const portalTotalLinkCommercialStatusOptions = toOptions("Todos os estados comerciais", [
+  "Entregue",
+  "Pendente Entrega",
+]);
+
+export const portalTotalLinkBoStatusOptions = toOptions("Todos os estados BO", [
+  "Ativo",
+  "Submetido Ativação",
+  "Em Validação",
+  "Pendente",
+  "Cancelado",
+]);
+
+export const portalTotalLinkComplaintStatusOptions = [
+  { value: "all", label: "Todos os estados" },
+  { value: "Inserido", label: "Inserido" },
+  { value: "Atribuido", label: "Atribuído" },
+  { value: "Em Resolução", label: "Em Resolução" },
+  { value: "Resolvido", label: "Resolvido" },
+  { value: "Fechado", label: "Fechado" },
 ];

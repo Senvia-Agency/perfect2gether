@@ -2,59 +2,63 @@ export type MetricView = "global" | "team";
 
 export type TeamMetric = {
   name: string;
-  objetivo: number;
   ativos: number;
   pendentes: number;
 };
 
 export type PortalMetric = {
   title: string;
+  description: string;
   color: string;
+  /** Falso quando os dados importados do PHC não permitem calcular o indicador. */
+  available: boolean;
   teamBreakdown: TeamMetric[];
-  summary: {
-    objetivo: number;
-    ativos: number;
-    pendentes: number;
-  };
+  summary: { ativos: number; pendentes: number };
+  counts: { ativos: number; pendentes: number };
 };
 
-function buildMetric(
-  title: string,
-  color: string,
-  teamBreakdown: TeamMetric[],
-): PortalMetric {
-  const summary = teamBreakdown.reduce(
-    (acc, m) => ({
-      objetivo: acc.objetivo + m.objetivo,
-      ativos: acc.ativos + m.ativos,
-      pendentes: acc.pendentes + m.pendentes,
-    }),
-    { objetivo: 0, ativos: 0, pendentes: 0 },
-  );
-  return { title, color, teamBreakdown, summary };
+export interface HomeContrato {
+  vendnm: string | null;
+  tipocont: string | null;
+  totalr: number | null;
 }
 
-const defaultTeam: TeamMetric[] = [
-  { name: "André Coelho", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Carla Caralinda", objetivo: 0, ativos: 67.49, pendentes: 637.48 },
-  { name: "Carla Pereira", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Fernando Gama", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Jorge Henriques", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Marco Fernandes", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Nuno Miguel Campos Silva", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Parceiros", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Pedro Manuel Bento Martins", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Ricardo Cabral", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Sara Dias", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Sonia Dias", objetivo: 0, ativos: 0, pendentes: 0 },
-  { name: "Susana Carapito", objetivo: 0, ativos: 676.95, pendentes: 766.26 },
-  { name: "Vanda Barata", objetivo: 0, ativos: 0, pendentes: 0 },
+const METRICS: { title: string; description: string; color: string; tipo: string | null }[] = [
+  { title: "Angariados", description: "Contratos do tipo Novo", color: "hsl(var(--primary))", tipo: "Novo" },
+  { title: "Adicionados", description: "Contratos do tipo Existente", color: "hsl(var(--secondary))", tipo: "Existente" },
+  { title: "Fidelizados", description: "", color: "hsl(var(--accent-foreground))", tipo: null },
+  { title: "Residencial", description: "Contratos do tipo Residencial", color: "hsl(var(--muted-foreground))", tipo: "Residencial" },
+  { title: "Novos NIFs", description: "", color: "hsl(var(--foreground))", tipo: null },
 ];
 
-export const portalHomeMetrics: PortalMetric[] = [
-  buildMetric("Angariados", "hsl(var(--primary))", defaultTeam),
-  buildMetric("Adicionados", "hsl(var(--secondary-foreground))", defaultTeam),
-  buildMetric("Fidelizados", "hsl(var(--accent-foreground))", defaultTeam),
-  buildMetric("Residêncial", "hsl(var(--muted-foreground))", defaultTeam),
-  buildMetric("Novos NIFs", "hsl(var(--foreground))", defaultTeam),
-];
+const roundCents = (value: number) => Math.round(value * 100) / 100;
+
+export function buildHomeMetrics(active: HomeContrato[], pending: HomeContrato[]): PortalMetric[] {
+  return METRICS.map(({ title, description, color, tipo }) => {
+    const activeRows = tipo ? active.filter((row) => row.tipocont === tipo) : [];
+    const pendingRows = tipo ? pending.filter((row) => row.tipocont === tipo) : [];
+    const team = new Map<string, TeamMetric>();
+    const add = (rows: HomeContrato[], key: "ativos" | "pendentes") =>
+      rows.forEach((row) => {
+        const name = row.vendnm?.trim() || "Sem vendedor";
+        const entry = team.get(name) ?? { name, ativos: 0, pendentes: 0 };
+        entry[key] = roundCents(entry[key] + (row.totalr ?? 0));
+        team.set(name, entry);
+      });
+    add(activeRows, "ativos");
+    add(pendingRows, "pendentes");
+
+    const sum = (rows: HomeContrato[]) => roundCents(rows.reduce((total, row) => total + (row.totalr ?? 0), 0));
+    return {
+      title,
+      description,
+      color,
+      available: tipo !== null,
+      teamBreakdown: [...team.values()].sort(
+        (a, b) => b.ativos + b.pendentes - (a.ativos + a.pendentes) || a.name.localeCompare(b.name, "pt"),
+      ),
+      summary: { ativos: sum(activeRows), pendentes: sum(pendingRows) },
+      counts: { ativos: activeRows.length, pendentes: pendingRows.length },
+    };
+  });
+}

@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { ArrowRightLeft } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
+import { usePhcCurrentCycle } from "@/hooks/useTotalLinkPhc";
 import { PortalTotalLinkFilters } from "./PortalTotalLinkFilters";
 import { PortalTotalLinkReclamacaoAddDialog } from "./PortalTotalLinkReclamacaoAddDialog";
 import { PortalTotalLinkContratoAddDialog } from "./PortalTotalLinkContratoAddDialog";
@@ -20,6 +21,7 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isReclamacaoDialogOpen, setIsReclamacaoDialogOpen] = useState(false);
   const [isContratoDialogOpen, setIsContratoDialogOpen] = useState(false);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [isRevisaoDialogOpen, setIsRevisaoDialogOpen] = useState(false);
 
   const currentSection =
@@ -28,13 +30,15 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
     ) ?? portalTotalLinkSections[0];
 
   const isHomeSection = currentSection.key === "home";
-  const selectedCycle = searchParams.get("homeCycle") ?? portalTotalLinkHomeCycleOptions[0]?.value ?? "1";
-  const selectedYear = searchParams.get("homeYear") ?? portalTotalLinkHomeYearOptions[2]?.value ?? String(new Date().getFullYear());
+  const hasFilters = !isHomeSection && currentSection.key !== "rh";
+  const { data: currentCycle } = usePhcCurrentCycle();
+  const selectedCycle = searchParams.get("homeCycle") ?? currentCycle?.cycle ?? "";
+  const selectedYear = searchParams.get("homeYear") ?? currentCycle?.year ?? "";
   const ActionIcon = currentSection.action?.icon;
 
   const { can, hasSystem } = usePermissions();
-  // Gate the header action button per section. The "pendentes" action is a read-only
-  // search trigger (no-op here), so it is not permission-gated.
+  // Gate the header action button per section. The "pendentes" action only opens
+  // the filters, so it is not permission-gated.
   // Contratos has no dedicated 'add' permission action; gate it on 'edit'.
   const canSectionAction =
     currentSection.key === "contratos" ? can('portal_total_link', 'contratos', 'edit')
@@ -65,9 +69,10 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex flex-col items-start gap-2 sm:items-end">
+              {isHomeSection ? (
               <div className="flex items-center gap-2">
                 <Select value={selectedCycle} onValueChange={(value) => updateHomeParam("homeCycle", value)}>
-                  <SelectTrigger className="h-9 w-[120px] border-[#d5e1f1] text-sm text-[#243552]">
+                  <SelectTrigger aria-label="Ciclo" className="h-9 w-[120px] border-[#d5e1f1] text-sm text-[#243552]">
                     <SelectValue placeholder="Ciclo" />
                   </SelectTrigger>
                   <SelectContent>
@@ -80,7 +85,7 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
                 </Select>
                 <span className="text-[#9aa8bb]">·</span>
                 <Select value={selectedYear} onValueChange={(value) => updateHomeParam("homeYear", value)}>
-                  <SelectTrigger className="h-9 w-[90px] border-[#d5e1f1] text-sm text-[#243552]">
+                  <SelectTrigger aria-label="Ano" className="h-9 w-[90px] border-[#d5e1f1] text-sm text-[#243552]">
                     <SelectValue placeholder="Ano" />
                   </SelectTrigger>
                   <SelectContent>
@@ -92,6 +97,7 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
                   </SelectContent>
                 </Select>
               </div>
+              ) : null}
               {currentSection.action && canSectionAction ? (
                 <Button
                   type="button"
@@ -101,6 +107,7 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
                     currentSection.key === "reclamacoes" ? () => setIsReclamacaoDialogOpen(true)
                     : currentSection.key === "contratos" ? () => setIsContratoDialogOpen(true)
                     : currentSection.key === "ids" ? () => setIsRevisaoDialogOpen(true)
+                    : currentSection.key === "pendentes" ? () => setIsFiltersOpen((open) => !open)
                     : undefined
                   }
                 >
@@ -136,8 +143,12 @@ export function PortalTotalLinkLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {!isHomeSection && (
-          <PortalTotalLinkFilters />
+        {hasFilters && (
+          <PortalTotalLinkFilters
+            open={isFiltersOpen}
+            onOpenChange={setIsFiltersOpen}
+            complaints={currentSection.key === "reclamacoes"}
+          />
         )}
       </section>
 

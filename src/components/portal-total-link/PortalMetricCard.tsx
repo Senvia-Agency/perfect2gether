@@ -2,20 +2,20 @@ import { MiniBarChart } from "@/components/dashboard/MiniBarChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/format";
-import type { MetricView, PortalMetric, TeamMetric } from "./portalMetricData";
+import type { MetricView, PortalMetric } from "./portalMetricData";
 
 const summaryItems = [
-  { key: "objetivo", label: "Objetivo", tone: "hsl(var(--primary))" },
   { key: "ativos", label: "Ativos", tone: "hsl(var(--success))" },
   { key: "pendentes", label: "Pendentes", tone: "hsl(var(--warning))" },
 ] as const;
+
+const TEAM_CHART_LIMIT = 12;
 
 interface PortalMetricCardProps {
   metric: PortalMetric;
   currentView: MetricView;
   globalLabel: string;
   teamLabel: string;
-  teamBreakdown: TeamMetric[];
   onOpenTeamView: () => void;
   onReturnToGlobal: () => void;
 }
@@ -25,7 +25,6 @@ export function PortalMetricCard({
   currentView,
   globalLabel,
   teamLabel,
-  teamBreakdown,
   onOpenTeamView,
   onReturnToGlobal,
 }: PortalMetricCardProps) {
@@ -50,6 +49,7 @@ export function PortalMetricCard({
             <div className="space-y-1">
               <CardTitle className="text-xl font-semibold tracking-tight text-foreground">{metric.title}</CardTitle>
               <p className="text-sm text-muted-foreground">{isTeamView ? teamLabel : globalLabel}</p>
+              {metric.description ? <p className="text-xs text-muted-foreground">{metric.description}</p> : null}
             </div>
           </div>
 
@@ -63,13 +63,17 @@ export function PortalMetricCard({
           </div>
         </div>
 
-        {!isTeamView && (
+        {!isTeamView && metric.available && (
           <p className="text-xs text-muted-foreground">Clique no gráfico para abrir a comparação por equipa.</p>
         )}
       </CardHeader>
 
       <CardContent className="space-y-4 p-4 sm:p-5">
-        {isTeamView ? (
+        {!metric.available ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Indicador ainda não disponível nos dados do PHC CS.
+          </p>
+        ) : isTeamView ? (
           <div className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
@@ -77,7 +81,9 @@ export function PortalMetricCard({
                   Vista detalhada por equipa
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Comparação clara entre objetivo, ativos e pendentes.
+                  {metric.teamBreakdown.length > TEAM_CHART_LIMIT
+                    ? `O gráfico mostra os ${TEAM_CHART_LIMIT} primeiros vendedores; a tabela mostra todos.`
+                    : "Receita ativa e pendente por vendedor."}
                 </p>
               </div>
 
@@ -92,7 +98,7 @@ export function PortalMetricCard({
 
             <div className="rounded-[24px] border border-border/60 bg-background/70 p-4 sm:p-5">
               <MiniBarChart
-                data={teamBreakdown}
+                data={metric.teamBreakdown.slice(0, TEAM_CHART_LIMIT)}
                 height={360}
                 mode="grouped"
                 variant="portal"
@@ -108,17 +114,15 @@ export function PortalMetricCard({
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="min-w-[220px]">Equipa</TableHead>
-                      <TableHead className="text-right">Objetivo</TableHead>
+                      <TableHead className="min-w-[160px]">Vendedor</TableHead>
                       <TableHead className="text-right">Ativos</TableHead>
                       <TableHead className="text-right">Pendentes</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {teamBreakdown.map((member) => (
+                    {metric.teamBreakdown.map((member) => (
                       <TableRow key={member.name}>
                         <TableCell className="font-medium text-foreground">{member.name}</TableCell>
-                        <TableCell className="text-right text-foreground">{formatCurrency(member.objetivo)}</TableCell>
                         <TableCell className="text-right text-foreground">{formatCurrency(member.ativos)}</TableCell>
                         <TableCell className="text-right text-foreground">{formatCurrency(member.pendentes)}</TableCell>
                       </TableRow>
@@ -141,7 +145,7 @@ export function PortalMetricCard({
                   <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
                     Comparação atual
                   </p>
-                  <p className="text-sm text-muted-foreground">Objetivo vs Ativos vs Pendentes</p>
+                  <p className="text-sm text-muted-foreground">Receita de contratos ativos e pendentes</p>
                 </div>
 
                 <span className="inline-flex items-center rounded-full border border-border/60 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
@@ -163,7 +167,7 @@ export function PortalMetricCard({
               </div>
             </button>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {summaryItems.map((item) => (
                 <div key={item.key} className="rounded-[22px] border border-border/60 bg-background/70 p-4">
                   <div className="flex items-center gap-2">
@@ -173,7 +177,10 @@ export function PortalMetricCard({
                     </p>
                   </div>
                   <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ color: item.tone }}>
-                    {metric.summary[item.key]}
+                    {formatCurrency(metric.summary[item.key])}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {metric.counts[item.key]} {metric.counts[item.key] === 1 ? "contrato" : "contratos"}
                   </p>
                 </div>
               ))}
