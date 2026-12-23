@@ -5,7 +5,7 @@ import { invokeFunction } from "@/lib/invokeFunction";
 import { useAuth } from "@/contexts/AuthContext";
 import { useModules } from "@/hooks/useModules";
 import { useTeamFilter } from "@/hooks/useTeamFilter";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { SERVER_PAGE_SIZE, fetchAllRows } from "@/lib/fetch-all-rows";
 import {
   buildProspectPayload,
   createEmptyImportResult,
@@ -34,14 +34,15 @@ export function useProspects() {
 
       const client = supabase as any;
       try {
-        return await fetchAllRows<Prospect>((from, to) => {
+        return await fetchAllRows<Prospect>((after, end) => {
           let query = client
             .from("prospects")
             .select("*")
             .eq("organization_id", organization.id)
-            .order("imported_at", { ascending: false })
+            .gt("id", after)
+            .lte("id", end)
             .order("id")
-            .range(from, to);
+            .limit(SERVER_PAGE_SIZE);
 
           // Comercial vê só os seus; líder de equipa, os da equipa; admin, todos.
           if (visibleUserIds) query = query.in("assigned_to", visibleUserIds);
@@ -91,13 +92,15 @@ export function useImportProspects() {
 
       const client = supabase as any;
       const result = createEmptyImportResult();
-      const existingRows = await fetchAllRows<{ id: string; nif?: string | null; cpe?: string | null; email?: string | null }>((from, to) =>
+      const existingRows = await fetchAllRows<{ id: string; nif?: string | null; cpe?: string | null; email?: string | null }>((after, end) =>
         client
           .from("prospects")
           .select("id, nif, cpe, email")
           .eq("organization_id", organization.id)
+          .gt("id", after)
+          .lte("id", end)
           .order("id")
-          .range(from, to)
+          .limit(SERVER_PAGE_SIZE)
       ).catch((existingError) => {
         throw new Error(`Erro ao validar duplicados: ${mapProspectsError(existingError)}`);
       });
